@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Random Study Slot Generator</title>
+
+<style>
+    body {
+        font-family: Arial, Arial;
+        background: #f4ecff; 
+        color: #4b3b63; 
+        padding: 20px;
+    }
+
+    h1 {
+        text-align: center;
+        margin-bottom: 20px;
+        color: #6b4fa7; 
+    }
+
+    .container {
+        max-width: 750px;
+        margin: auto;
+    }
+
+    .row {
+        background: #e4d4ff; 
+        padding: 12px;
+        border-radius: 10px;
+        margin-bottom: 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .row input, .row select, .row input[type=number] {
+        flex: 1;
+        padding: 10px;
+        border-radius: 8px;
+        border: none;
+        background: #f7f0ff; 
+        color: #4b3b63;
+    }
+
+    button {
+        padding: 12px 15px;
+        border: none;
+        margin: 10px 0;
+        width: 100%;
+        border-radius: 8px;
+        background: #c7a8ff; 
+        color: #fff;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: bold;
+    }
+
+    .slot-box, .final-box {
+        background: #e4d4ff; 
+        padding: 18px;
+        margin-top: 20px;
+        border-radius: 10px;
+    }
+
+    .final-item {
+        background: #f7f0ff;
+        padding: 10px;
+        margin: 8px 0;
+        border-radius: 8px;
+        color: #4b3b63;
+    }
+
+    label { font-size: 14px; margin-right: 6px; }
+</style>
+</head>
+
+<body>
+
+<h1>Random Study Slot Generator</h1>
+
+<div class="container">
+
+    <div class="row" style="flex-wrap:wrap; gap:8px;">
+        <label for="subjectsPerDay">Subjects per day:</label>
+        <input id="subjectsPerDay" type="number" min="1" max="10" value="3" style="max-width:110px;">
+        <label style="margin-left:10px;">Study window:</label>
+        <div style="display:flex; gap:8px;">
+            <input id="studyStart" type="time" value="09:00" style="width:110px;">
+            <input id="studyEnd" type="time" value="12:00" style="width:110px;">
+        </div>
+    </div>
+
+    <div id="subjects">
+        <div class="row">
+            <input type="text" placeholder="Subject" class="sub">
+
+            <select class="dur">
+                <option value="20">20 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="45">45 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="90">1.5 hours</option>
+                <option value="120">2 hours</option>
+                <option value="150">2.5 hours</option>
+                <option value="180">3 hours</option>
+                <option value="210">3.5 hours</option>
+                <option value="240">4 hours</option>
+                <option value="270">4.5 hours</option>
+                <option value="300">5 hours</option>
+            </select>
+        </div>
+    </div>
+
+    <button onclick="addField()">+ Add Subject</button>
+    <button onclick="startScheduling()">Start Scheduling (auto assign, non-overlapping)</button>
+
+    <div id="slotArea"></div>
+    <div id="finalSchedule" class="final-box"></div>
+
+</div>
+
+<script>
+    let subjects = [];
+    let schedule = []; 
+function addField() {
+document.getElementById("subjects").innerHTML += `
+            <div class="row">
+                <input type="text" placeholder="Subject" class="sub">
+
+                <select class="dur">
+                    <option value="20">20 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60">1 hour</option>
+                    <option value="90">1.5 hours</option>
+                    <option value="120">2 hours</option>
+                    <option value="150">2.5 hours</option>
+                    <option value="180">3 hours</option>
+                    <option value="210">3.5 hours</option>
+                    <option value="240">4 hours</option>
+                    <option value="270">4.5 hours</option>
+                    <option value="300">5 hours</option>
+                </select>
+            </div>
+        `;
+    }
+    function hhmmToMinutes(hhmm) {
+        const parts = hhmm.split(":");
+        return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+    }
+    function overlaps(aStart, aEnd, bStart, bEnd) {
+        return aStart < bEnd && bStart < aEnd;
+    }
+    function getPossibleStartsForDay(daySchedule, startWindow, endWindow, duration, step=15) {
+        const possible = [];
+        for (let t = startWindow; t + duration <= endWindow; t += step) {
+            let ok = true;
+            for (const s of daySchedule) {
+                if (overlaps(t, t + duration, s.startMinutes, s.endMinutes)) { ok = false; break; }
+            }
+            if (ok) possible.push(t);
+        }
+        return possible;
+    }
+
+    function startScheduling() {
+        const subs = [...document.getElementsByClassName("sub")].map(s => s.value.trim());
+        const durs = [...document.getElementsByClassName("dur")].map(d => parseInt(d.value));
+
+        subjects = [];
+        for (let i = 0; i < subs.length; i++) {
+            if (subs[i] && durs[i] > 0) {
+                subjects.push({ subject: subs[i], minutes: durs[i] });
+            }
+        }
+
+        if (subjects.length === 0) {
+            alert("Please add at least one subject.");
+            return;
+        }
+        const subjectsPerDay = Math.max(1, parseInt(document.getElementById('subjectsPerDay').value || 3));
+        const studyStart = document.getElementById('studyStart').value || '09:00';
+        const studyEnd = document.getElementById('studyEnd').value || '12:00';
+        const STUDY_START_MIN = hhmmToMinutes(studyStart);
+        const STUDY_END_MIN = hhmmToMinutes(studyEnd);
+
+        schedule = [];
+        const daySchedules = [];
+        const MAX_DAYS = 10;
+
+        let subjIndex = 0;
+
+        while (subjIndex < subjects.length) {
+            let placed = false;
+            for (let day = 0; day < Math.min(daySchedules.length, MAX_DAYS); day++) {
+                const daySched = daySchedules[day];
+                if (daySched.length >= subjectsPerDay);
+
+                const possible = getPossibleStartsForDay(daySched, STUDY_START_MIN, STUDY_END_MIN, subjects[subjIndex].minutes, 15);
+                if (possible.length > 0) {
+                    // pick random start
+                    const startMin = possible[Math.floor(Math.random() * possible.length)];
+                    const endMin = startMin + subjects[subjIndex].minutes;
+                    daySched.push({ subject: subjects[subjIndex].subject, startMinutes: startMin, endMinutes: endMin });
+                    placed = true;
+                    subjIndex++;
+                    break;
+                }
+            }
+
+            if (!placed) {
+                if (daySchedules.length >= MAX_DAYS) {
+                    alert('Could not place all subjects within ' + MAX_DAYS + ' days using the given per-day limit. Try increasing subjects-per-day or widening the study window.');
+                    break;
+                }
+                const possible = getPossibleStartsForDay([], STUDY_START_MIN, STUDY_END_MIN, subjects[subjIndex].minutes, 15);
+                if (possible.length === 0) {
+                    alert(`Subject "${subjects[subjIndex].subject}" (duration ${subjects[subjIndex].minutes} min) cannot fit into the study window ${studyStart} - ${studyEnd}.`);
+                    subjIndex++;
+                    continue;
+                }
+                const startMin = possible[Math.floor(Math.random() * possible.length)];
+                const endMin = startMin + subjects[subjIndex].minutes;
+                daySchedules.push([{ subject: subjects[subjIndex].subject, startMinutes: startMin, endMinutes: endMin }]);
+                subjIndex++;
+            }
+        }
+        schedule = [];
+        for (let day = 0; day < daySchedules.length; day++) {
+            for (const s of daySchedules[day]) {
+                schedule.push({ subject: s.subject, day: day + 1, startMinutes: s.startMinutes, endMinutes: s.endMinutes });
+            }
+        }
+        schedule.sort((a,b) => (a.day - b.day) || (a.startMinutes - b.startMinutes));
+        showFinalSchedule(schedule, STUDY_START_MIN, STUDY_END_MIN);
+    }
+
+    function formatMinutesToTime(mins) {
+        const h24 = Math.floor(mins / 60);
+        const m = mins % 60;
+        const ampm = h24 >= 12 ? 'PM' : 'AM';
+        let h12 = h24 % 12;
+        if (h12 === 0) h12 = 12;
+        const mm = m < 10 ? '0' + m : m;
+        return `${h12}:${mm} ${ampm}`;
+    }
+
+    function showFinalSchedule(schedule, studyStartMin, studyEndMin) {
+        if (!schedule || schedule.length === 0) {
+            document.getElementById('finalSchedule').innerHTML = '<h3>No scheduled slots.</h3>';
+            return;
+        }
+
+        let html = `<h2>Your Final Schedule (Sorted by Day & Time)</h2>`;
+        let currentDay = -1;
+        for (const s of schedule) {
+            if (s.day !== currentDay) {
+                currentDay = s.day;
+                html += `<h3>Day ${currentDay}</h3>`;
+            }
+            html += `
+                <div class="final-item">
+                    <strong>${formatMinutesToTime(s.startMinutes)} – ${formatMinutesToTime(s.endMinutes)}</strong>
+                    <br>${s.subject}
+                </div>
+            `;
+        }
+
+        document.getElementById('slotArea').innerHTML = '';
+        document.getElementById('finalSchedule').innerHTML = html;
+    }
+
+</script>
+
+</body>
+</html>
